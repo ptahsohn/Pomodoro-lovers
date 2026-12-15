@@ -7,7 +7,14 @@ import React, {
 import styled from "styled-components/macro";
 import { StyledSettings } from "styles";
 import { SVG } from "components";
-import { useAppSelector } from "hooks/storeHooks";
+import { useAppDispatch, useAppSelector } from "hooks/storeHooks";
+import { setStayFocus } from "store";
+import { coach } from "focus/coach";
+import {
+  buildInsights,
+  hourLabel,
+  suggestFocusLength,
+} from "stats/insights";
 import { engine, hasEngine } from "timer/engineClient";
 import {
   statsApi,
@@ -84,6 +91,7 @@ export default function Stats() {
         <StyledHeadline>{headline(report)}</StyledHeadline>
         <Today report={report} />
         <Week report={report} />
+        <Patterns sessions={sessions} report={report} now={now} />
         <DoneTasks tasks={tasks} now={now} onDelete={remove} />
       </StyledPage>
     </StyledSettings>
@@ -188,6 +196,146 @@ function Week({ report }: { report: Report }) {
           value={formatMinutes(weekTotals.extendedMinutes)}
         />
       </StyledFacts>
+    </StyledSection>
+  );
+}
+
+function Patterns({
+  sessions,
+  report,
+  now,
+}: {
+  sessions: StoredSession[];
+  report: Report;
+  now: number;
+}) {
+  const dispatch = useAppDispatch();
+  const stayFocus = useAppSelector((s) => s.config.stayFocus);
+  const insights = useMemo(
+    () => buildInsights(sessions, now),
+    [sessions, now]
+  );
+  const suggestion = useMemo(
+    () => suggestFocusLength(sessions, stayFocus, now),
+    [sessions, stayFocus, now]
+  );
+  const [reflection, setReflection] = useState<string | null>(null);
+  const [thinking, setThinking] = useState(false);
+
+  const reflect = () => {
+    const w = report.weekTotals;
+    const days = report.week
+      .map(
+        (d) =>
+          `${weekday(d.startMs)} ${d.focusMinutes} min, ${
+            d.pomodoros
+          } pomodoros, ${d.tasksDone} tasks`
+      )
+      .join("; ");
+    const summary = [
+      `Last 7 days: ${formatMinutes(w.focusMinutes)} of focus, ${
+        w.pomodoros
+      } pomodoros finished, ${w.tasksDone} tasks done.`,
+      w.completionRate !== null
+        ? `${Math.round(
+            w.completionRate * 100
+          )}% of focus sessions ran to the end.`
+        : "",
+      `Streak: ${report.streakDays} days. Time added with the extender: ${w.extendedMinutes} min.`,
+      `Minutes in distracting apps during focus: ${insights.distractedMinutes}.`,
+      insights.bestHours
+        ? `Most pomodoros finished between ${hourLabel(
+            insights.bestHours.from
+          )} and ${hourLabel(insights.bestHours.to)}.`
+        : "",
+      insights.averageRating !== null
+        ? `Average self-rating ${insights.averageRating.toFixed(
+            1
+          )} out of 4 over ${insights.ratedCount} sessions.`
+        : "",
+      insights.topIntentions.length
+        ? `Most common goals: ${insights.topIntentions.join(", ")}.`
+        : "",
+      `By day: ${days}.`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    if (w.pomodoros === 0 && w.focusMinutes === 0) {
+      setReflection(
+        "There's nothing to reflect on yet this week. Finish a pomodoro or two and ask again."
+      );
+      return;
+    }
+    setThinking(true);
+    coach
+      .reflect(summary)
+      .then(setReflection)
+      .catch((e) => setReflection(String(e)))
+      .finally(() => setThinking(false));
+  };
+
+  const mood =
+    insights.averageRating === null
+      ? "–"
+      : ["😣", "😐", "🙂", "🔥"][
+          Math.round(insights.averageRating) - 1
+        ] + ` ${insights.averageRating.toFixed(1)} / 4`;
+
+  return (
+    <StyledSection>
+      <StyledHeading>Patterns</StyledHeading>
+      {suggestion ? (
+        <StyledSuggestion>
+          <p>
+            <strong>
+              Try {suggestion.minutes}-minute focus sessions.
+            </strong>{" "}
+            {suggestion.reason}
+          </p>
+          <button
+            type="button"
+            onClick={() => dispatch(setStayFocus(suggestion.minutes))}
+          >
+            Use {suggestion.minutes} min
+          </button>
+        </StyledSuggestion>
+      ) : (
+        <StyledMuted>
+          Your {stayFocus}-minute focus length suits you so far.
+          Suggestions appear here once there's a pattern.
+        </StyledMuted>
+      )}
+      <StyledFacts>
+        <Fact
+          label="Your best hours"
+          value={
+            insights.bestHours
+              ? `${hourLabel(insights.bestHours.from)}–${hourLabel(
+                  insights.bestHours.to
+                )}`
+              : "–"
+          }
+        />
+        <Fact label="How sessions felt (7 days)" value={mood} />
+        <Fact
+          label="Time in distracting apps (7 days)"
+          value={formatMinutes(insights.distractedMinutes)}
+        />
+      </StyledFacts>
+
+      <StyledSuggestion>
+        <p>
+          {reflection ??
+            "Ask the on-device AI coach for a short reflection on your week. It runs on this Mac; nothing is sent anywhere."}
+        </p>
+        <button type="button" disabled={thinking} onClick={reflect}>
+          {thinking
+            ? "Thinking…"
+            : reflection
+            ? "Ask again"
+            : "✨ Reflect on my week"}
+        </button>
+      </StyledSuggestion>
     </StyledSection>
   );
 }
@@ -421,6 +569,32 @@ const StyledFacts = styled.div`
     font-weight: 500;
     color: var(--color-heading-text);
     text-align: right;
+  }
+`;
+
+const StyledSuggestion = styled.div`
+  display: grid;
+  gap: 0.8rem;
+  padding: 1rem 1.2rem;
+  border-radius: 0.6rem;
+  background: rgba(var(--color-primary-rgb), 0.08);
+  font-size: 1.25rem;
+  line-height: 1.45;
+  color: var(--color-heading-text);
+
+  button {
+    justify-self: start;
+    padding: 0.4rem 1rem;
+    border: 0;
+    border-radius: 0.4rem;
+    background: var(--color-primary);
+    color: #fff;
+    font-size: 1.2rem;
+    cursor: pointer;
+  }
+  button:disabled {
+    opacity: 0.6;
+    cursor: default;
   }
 `;
 

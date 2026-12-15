@@ -345,3 +345,52 @@ html.pl-popover #app {
 .pl-today-numbers {
   font-variant-numeric: tabular-nums;
 }
+
+.pl-chip.on {
+  border-color: var(--accent) !important;
+  background: var(--accent) !important;
+  color: #fff !important;
+}
+
+.pl-focus {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: -4px;
+}
+
+.pl-intention {
+  text-align: left;
+  font-size: 12px !important;
+  color: var(--text) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pl-rate {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.pl-rate-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.pl-rate-buttons button {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 0 !important;
+  border-radius: 8px;
+  font-size: 18px !important;
+}
+
+.pl-rate-buttons button:hover {
+  background: var(--card) !important;
+}

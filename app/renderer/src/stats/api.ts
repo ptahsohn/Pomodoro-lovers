@@ -10,6 +10,10 @@ export type StoredSession = {
   actualSecs: number;
   extendedSecs: number;
   outcome: "completed" | "skipped" | "reset";
+  intention?: string;
+  distractedSecs?: number;
+  /** 1 (rough) to 4 (great), if rated. */
+  rating?: number | null;
 };
 
 export type CompletedTask = {

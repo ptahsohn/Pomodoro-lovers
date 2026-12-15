@@ -20,6 +20,18 @@ use engine::{Engine, SessionRecord, Snapshot, TimerConfig};
 
 pub const STATE_EVENT: &str = "timer://state";
 pub const ENGINE_EVENT: &str = "timer://event";
+/// Sent after a phase is saved, with its database id, so it can be rated.
+pub const RECORDED_EVENT: &str = "timer://recorded";
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Recorded {
+    id: i64,
+    phase: engine::Phase,
+    outcome: engine::Outcome,
+    intention: String,
+    actual_secs: i64,
+}
 
 const TICK: Duration = Duration::from_millis(250);
 
@@ -49,14 +61,28 @@ impl TimerService {
         }
     }
 
-    fn record(&self, record: Option<SessionRecord>) {
+    fn record<R: Runtime>(&self, app: &AppHandle<R>, record: Option<SessionRecord>) {
         let (Some(record), Some(db)) = (record, &self.db) else {
             return;
         };
-        if let Ok(db) = db.lock() {
-            if let Err(e) = db.insert_session(&record) {
-                eprintln!("Failed to save session: {e}");
+        let id = match db.lock() {
+            Ok(db) => db.insert_session(&record),
+            Err(_) => return,
+        };
+        match id {
+            Ok(id) => {
+                let _ = app.emit(
+                    RECORDED_EVENT,
+                    Recorded {
+                        id,
+                        phase: record.phase,
+                        outcome: record.outcome,
+                        intention: record.intention,
+                        actual_secs: record.actual_secs,
+                    },
+                );
             }
+            Err(e) => eprintln!("Failed to save session: {e}"),
         }
     }
 
@@ -67,6 +93,11 @@ impl TimerService {
     }
 
     /// Runs `f` on the engine, saves any record it returns and sends the new state.
+    /// Runs `f` on the engine without saving or sending anything.
+    pub(crate) fn with_engine<T>(&self, f: impl FnOnce(&mut Engine) -> T) -> T {
+        f(&mut self.engine.lock().expect("timer engine lock poisoned"))
+    }
+
     pub(crate) fn apply<R: Runtime>(
         &self,
         app: &AppHandle<R>,
@@ -78,7 +109,7 @@ impl TimerService {
             let record = f(&mut engine, now);
             (record, engine.snapshot(now))
         };
-        self.record(record);
+        self.record(app, record);
         let _ = app.emit(STATE_EVENT, &snapshot);
         snapshot
     }
@@ -115,6 +146,7 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
 fn run_clock<R: Runtime>(app: AppHandle<R>, service: SharedTimer) {
     let mut last_sent: Option<(i64, bool, engine::Phase)> = None;
     let mut keep_awake = app_nap::Guard::default();
+    let mut watch = crate::focus::Watch::default();
 
     loop {
         let now = now_ms();
@@ -125,8 +157,11 @@ fn run_clock<R: Runtime>(app: AppHandle<R>, service: SharedTimer) {
         };
 
         for record in result.records {
-            service.record(Some(record));
+            service.record(&app, Some(record));
         }
+
+        // Shield, drift check, away detection, meeting warnings and the ring.
+        watch.tick(&app, &service, &snapshot, now);
 
         // Keep macOS from napping the app while a phase is running, so the
         // end of a phase is noticed on time even with every window hidden.
@@ -217,6 +252,23 @@ pub fn timer_extend<R: Runtime>(
         e.extend(minutes, now);
         None
     })
+}
+
+#[tauri::command]
+pub fn timer_set_intention<R: Runtime>(
+    text: String,
+    app: AppHandle<R>,
+    timer: State<'_, SharedTimer>,
+) -> Snapshot {
+    timer.apply(&app, |e, _| {
+        e.set_intention(&text);
+        None
+    })
+}
+
+#[tauri::command]
+pub fn session_rate(id: i64, rating: i64, timer: State<'_, SharedTimer>) -> Result<(), String> {
+    timer.with_db(|db| db.rate_session(id, rating).map(|_| ()))
 }
 
 #[tauri::command]

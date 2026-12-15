@@ -1,9 +1,26 @@
 import {
+  FocusPrefs,
   GlobalShortcuts,
   NotificationTypes,
   SettingTypes,
 } from "./types";
 import { detectOS, isPreferredDark } from "utils";
+
+export const defaultFocusPrefs: Readonly<FocusPrefs> = Object.freeze({
+  hideApps: false,
+  distractingApps: [],
+  distractingAppNames: {},
+  runShortcuts: false,
+  driftNudge: true,
+  awayPause: true,
+  awayMinutes: 5,
+  calendarAware: false,
+  menuBarRing: true,
+  askIntention: true,
+  askRating: true,
+  soundscape: "off",
+  soundVolume: 0.35,
+});
 
 export const defaultGlobalShortcuts: Readonly<GlobalShortcuts> =
   Object.freeze({
@@ -34,4 +51,5 @@ export const defaultSettings: Readonly<SettingTypes> = Object.freeze({
   openAtLogin: false,
   language: "auto",
   globalShortcuts: defaultGlobalShortcuts,
+  focus: defaultFocusPrefs,
 });

@@ -110,6 +110,10 @@ pub struct SessionRecord {
     pub actual_secs: i64,
     /// Minutes added with the time extender, in seconds. Included in `planned_secs`.
     pub extended_secs: i64,
+    /// Time spent in a distracting app during this phase, in seconds.
+    pub distracted_secs: i64,
+    /// What the person meant to do in this phase ("" if they didn't say).
+    pub intention: String,
     pub outcome: Outcome,
 }
 
@@ -129,6 +133,8 @@ pub struct Snapshot {
     pub ends_at_ms: Option<i64>,
     /// Time added to this phase with the time extender, in ms.
     pub extended_ms: i64,
+    /// What the person means to do in this phase.
+    pub intention: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -171,6 +177,8 @@ pub struct Engine {
     last_special_trigger: Option<String>,
     /// Time added to the current phase with `extend`.
     extended_ms: i64,
+    distracted_ms: i64,
+    intention: String,
 }
 
 impl Engine {
@@ -188,6 +196,8 @@ impl Engine {
             run_started_at_ms: None,
             last_special_trigger: None,
             extended_ms: 0,
+            distracted_ms: 0,
+            intention: String::new(),
         }
     }
 
@@ -216,6 +226,7 @@ impl Engine {
             remaining_ms: self.remaining_ms(now_ms),
             ends_at_ms: self.ends_at_ms,
             extended_ms: self.extended_ms,
+            intention: self.intention.clone(),
         }
     }
 
@@ -259,6 +270,28 @@ impl Engine {
             None => self.remaining_ms += add,
         }
         true
+    }
+
+    /// Pauses because the person was away, and gives back the `away_ms` that
+    /// ran while nobody was there (never more than this play span ran).
+    pub fn pause_away(&mut self, away_ms: i64, now_ms: i64) {
+        let Some(start) = self.run_started_at_ms else {
+            return;
+        };
+        let give_back = away_ms.clamp(0, (now_ms - start).max(0));
+        self.pause(now_ms);
+        self.remaining_ms = (self.remaining_ms + give_back).min(self.duration_ms);
+        self.banked_run_ms = (self.banked_run_ms - give_back).max(0);
+    }
+
+    /// Counts time spent in a distracting app during the current phase.
+    pub fn add_distracted(&mut self, ms: i64) {
+        self.distracted_ms += ms.max(0);
+    }
+
+    /// Sets what the person means to do in the current phase.
+    pub fn set_intention(&mut self, text: &str) {
+        self.intention = text.trim().chars().take(200).collect();
     }
 
     /// Restart the current phase from its full length; keeps playing if it was.
@@ -395,6 +428,9 @@ impl Engine {
         self.banked_run_ms = 0;
         self.run_started_at_ms = None;
         self.extended_ms = 0;
+        self.distracted_ms = 0;
+        // An intention belongs to one focus phase.
+        self.intention.clear();
         if playing {
             self.play(now_ms);
         }
@@ -422,6 +458,8 @@ impl Engine {
             planned_secs: self.duration_ms / 1000,
             actual_secs: run_ms / 1000,
             extended_secs: self.extended_ms / 1000,
+            distracted_secs: self.distracted_ms / 1000,
+            intention: self.intention.clone(),
             outcome,
         })
     }
@@ -465,6 +503,40 @@ mod tests {
         assert_eq!(record.extended_secs, 5 * 60);
         // The next phase starts unextended.
         assert_eq!(e.snapshot(T0 + min(30)).extended_ms, 0);
+    }
+
+    #[test]
+    fn pause_away_gives_back_the_time_nobody_was_there() {
+        let mut e = Engine::new(config());
+        e.play(T0);
+        // Worked 10 minutes, then away for 5 before the pause noticed it.
+        e.pause_away(min(5), T0 + min(15));
+        assert!(!e.is_playing());
+        assert_eq!(e.remaining_ms(T0 + min(20)), min(15));
+        e.play(T0 + min(20));
+        let rec = e.skip(T0 + min(21)).unwrap();
+        assert_eq!(rec.actual_secs, 11 * 60);
+    }
+
+    #[test]
+    fn pause_away_never_gives_back_more_than_ran() {
+        let mut e = Engine::new(config());
+        e.play(T0);
+        e.pause_away(min(60), T0 + min(3));
+        assert_eq!(e.remaining_ms(T0 + min(3)), min(25));
+    }
+
+    #[test]
+    fn intention_and_distraction_go_with_the_phase() {
+        let mut e = Engine::new(config());
+        e.set_intention("  Draft the intro  ");
+        e.play(T0);
+        e.add_distracted(90_000);
+        let done = e.tick(T0 + min(25), "09:00");
+        let rec = &done.records[0];
+        assert_eq!(rec.intention, "Draft the intro");
+        assert_eq!(rec.distracted_secs, 90);
+        assert_eq!(e.snapshot(T0 + min(25)).intention, "");
     }
 
     #[test]

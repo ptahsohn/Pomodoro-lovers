@@ -12,7 +12,6 @@ import {
   SET_NATIVE_TITLEBAR,
   SHOW_WINDOW,
   SET_UI_THEME,
-  TRAY_ICON_UPDATE,
   UPDATE_AVAILABLE,
 } from "@pomatez/shareables";
 import {
@@ -24,8 +23,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-shell";
 import { setUpdateBody, setUpdateVersion } from "../../store/update";
-import { useTrayIconUpdates } from "hooks/useTrayIconUpdates";
 import { applyGlobalShortcuts } from "shortcuts/sync";
+import { useFocusHelpers } from "focus/useFocusHelpers";
 
 export const TauriInvokeConnector = {
   send: (event: string, ...payload: any) => {
@@ -39,6 +38,8 @@ export const TauriConnectorProvider: React.FC = ({ children }) => {
   const dispatch = useAppDispatch();
 
   const settings = useAppSelector((state) => state.settings);
+
+  useFocusHelpers();
 
   // System-wide shortcuts follow Settings.
   useEffect(() => {
@@ -175,10 +176,6 @@ export const TauriConnectorProvider: React.FC = ({ children }) => {
       useNativeTitlebar: settings.useNativeTitlebar,
     });
   }, [send, settings.useNativeTitlebar]);
-
-  useTrayIconUpdates((dataUrl) => {
-    send(TRAY_ICON_UPDATE, { dataUrl });
-  });
 
   // Workaround to make sure it only calls once on mount
   const checkUpdate = useCallback(() => {

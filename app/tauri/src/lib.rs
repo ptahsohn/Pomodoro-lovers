@@ -3,7 +3,9 @@ use tauri_plugin_autostart::MacosLauncher;
 
 #[macro_use]
 mod commands;
+mod coach;
 mod db;
+mod focus;
 mod popover;
 mod system_tray;
 mod tray_click;

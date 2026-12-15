@@ -13,6 +13,9 @@ use base64::Engine;
 
 pub const TRAY_ID: &str = "main";
 
+/// The app icon shown in the menu bar when the progress ring isn't.
+static PLAIN_ICON: std::sync::OnceLock<Image<'static>> = std::sync::OnceLock::new();
+
 #[tauri::command]
 pub fn tray_icon_update<R: Runtime>(data_url: String, window: tauri::Window<R>) {
     let base64_str = data_url.trim_start_matches("data:image/png;base64,");
@@ -59,6 +62,7 @@ impl PomatezTray for App {
             .expect("failed to resolve icon path; this should not happen as it is an internal file");
 
         let icon = Image::from_path(&icon_path).expect("failed to load tray icon image");
+        let _ = PLAIN_ICON.set(icon.clone());
 
         if let Err(e) = popover::create(self.handle()) {
             eprintln!("Failed to create the menu bar panel: {e}");
@@ -81,6 +85,22 @@ impl PomatezTray for App {
                 );
             }
         });
+    }
+}
+
+/// Shows the progress ring (a template image, tinted by macOS).
+pub fn set_ring_icon<R: Runtime>(app: &tauri::AppHandle<R>, rgba: Vec<u8>, size: u32) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_icon(Some(Image::new_owned(rgba, size, size)));
+        let _ = tray.set_icon_as_template(true);
+    }
+}
+
+/// Puts the app icon back in place of the ring.
+pub fn restore_icon<R: Runtime>(app: &tauri::AppHandle<R>) {
+    if let (Some(tray), Some(icon)) = (app.tray_by_id(TRAY_ID), PLAIN_ICON.get()) {
+        let _ = tray.set_icon_as_template(false);
+        let _ = tray.set_icon(Some(icon.clone()));
     }
 }
 

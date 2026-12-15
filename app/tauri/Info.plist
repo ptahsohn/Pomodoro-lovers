@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Pomodoro Lovers checks your calendar so it can warn you before a focus session runs into a meeting. Your events stay on your Mac.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Pomodoro Lovers checks your calendar so it can warn you before a focus session runs into a meeting. Your events stay on your Mac.</string>
+</dict>
+</plist>

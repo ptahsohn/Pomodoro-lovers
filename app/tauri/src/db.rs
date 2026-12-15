@@ -34,6 +34,10 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX completed_tasks_at ON completed_tasks (completed_at_ms);
     CREATE INDEX completed_tasks_card ON completed_tasks (card_id);",
+    // 3: what the session was for, how it went, and time lost to distractions.
+    "ALTER TABLE sessions ADD COLUMN intention TEXT NOT NULL DEFAULT '';
+    ALTER TABLE sessions ADD COLUMN distracted_secs INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE sessions ADD COLUMN rating INTEGER;",
 ];
 
 pub struct Db {
@@ -52,6 +56,10 @@ pub struct StoredSession {
     pub actual_secs: i64,
     pub extended_secs: i64,
     pub outcome: String,
+    pub intention: String,
+    pub distracted_secs: i64,
+    /// 1 (rough) to 4 (great), if the person rated it.
+    pub rating: Option<i64>,
 }
 
 /// A task card as it was when it was marked done.
@@ -113,8 +121,9 @@ impl Db {
     pub fn insert_session(&self, record: &SessionRecord) -> rusqlite::Result<i64> {
         self.conn.execute(
             "INSERT INTO sessions
-               (phase, round, started_at_ms, ended_at_ms, planned_secs, actual_secs, outcome, extended_secs)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+               (phase, round, started_at_ms, ended_at_ms, planned_secs, actual_secs, outcome,
+                extended_secs, distracted_secs, intention)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 record.phase.as_str(),
                 record.round,
@@ -124,6 +133,8 @@ impl Db {
                 record.actual_secs,
                 record.outcome.as_str(),
                 record.extended_secs,
+                record.distracted_secs,
+                record.intention,
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
@@ -132,7 +143,8 @@ impl Db {
     /// Sessions that started at or after `since_ms`, oldest first.
     pub fn sessions_since(&self, since_ms: i64) -> rusqlite::Result<Vec<StoredSession>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, phase, round, started_at_ms, ended_at_ms, planned_secs, actual_secs, outcome, extended_secs
+            "SELECT id, phase, round, started_at_ms, ended_at_ms, planned_secs, actual_secs, outcome, extended_secs,
+                    intention, distracted_secs, rating
                FROM sessions WHERE started_at_ms >= ?1 ORDER BY started_at_ms, id",
         )?;
         let rows = stmt.query_map(params![since_ms], |row| {
@@ -146,9 +158,20 @@ impl Db {
                 actual_secs: row.get(6)?,
                 outcome: row.get(7)?,
                 extended_secs: row.get(8)?,
+                intention: row.get(9)?,
+                distracted_secs: row.get(10)?,
+                rating: row.get(11)?,
             })
         })?;
         rows.collect()
+    }
+
+    /// Rates a finished session, 1 (rough) to 4 (great).
+    pub fn rate_session(&self, id: i64, rating: i64) -> rusqlite::Result<usize> {
+        self.conn.execute(
+            "UPDATE sessions SET rating = ?2 WHERE id = ?1",
+            params![id, rating.clamp(1, 4)],
+        )
     }
 
     pub fn insert_completed_task(
@@ -214,6 +237,8 @@ mod tests {
             planned_secs: 1500,
             actual_secs: 1500,
             extended_secs: 0,
+            distracted_secs: 30,
+            intention: "Write".into(),
             outcome,
         }
     }
@@ -249,6 +274,11 @@ mod tests {
         assert_eq!(rows[0].phase, "STAY_FOCUS");
         assert_eq!(rows[0].outcome, "skipped");
         assert_eq!(rows[0].round, 2);
+        assert_eq!(rows[0].intention, "Write");
+        assert_eq!(rows[0].distracted_secs, 30);
+        assert_eq!(rows[0].rating, None);
+        db.rate_session(rows[0].id, 9).unwrap();
+        assert_eq!(db.sessions_since(2_000).unwrap()[0].rating, Some(4));
     }
 
     fn task(card: &str, text: &str) -> NewCompletedTask {

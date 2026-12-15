@@ -85,6 +85,29 @@ const tasksSlice = createSlice({
       return newState;
     },
 
+    /** Puts new cards right after `afterCardId` (e.g. steps the coach suggested). */
+    insertTaskCardsAfter: (
+      state,
+      action: PayloadAction<{
+        listId: TaskList["_id"];
+        afterCardId: Task["_id"];
+        texts: string[];
+      }>
+    ) => {
+      const { listId, afterCardId, texts } = action.payload;
+      const newCards = texts
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .map((text) => createTask({ text: text.capitalize() }));
+      return state.map((list) => {
+        if (list._id !== listId) return list;
+        const at = list.cards.findIndex((c) => c._id === afterCardId);
+        const cards = [...list.cards];
+        cards.splice(at < 0 ? cards.length : at + 1, 0, ...newCards);
+        return { ...list, cards };
+      });
+    },
+
     editTaskCardText: (
       state,
       action: PayloadAction<{
@@ -292,6 +315,7 @@ export const {
   editTaskCard,
   editTaskCardText,
   editTaskTitle,
+  insertTaskCardsAfter,
   removeTaskCard,
   removeTaskList,
   setTaskCardDone,

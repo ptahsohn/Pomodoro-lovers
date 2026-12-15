@@ -2,6 +2,7 @@ import { createSlice } from "@reduxjs/toolkit";
 import { getFromStorage } from "utils";
 import type { PayloadAction } from "@reduxjs/toolkit";
 import {
+  FocusPrefs,
   GlobalShortcutAction,
   SettingTypes,
   SettingsPayload,
@@ -26,7 +27,10 @@ function mergeSettings(
       //@ts-expect-error
       base[key] !== null &&
       //@ts-expect-error
-      !Array.isArray(base[key])
+      !Array.isArray(base[key]) &&
+      // An empty default (a map filled in by the user) is taken whole.
+      //@ts-expect-error
+      Object.keys(base[key]).length > 0
     ) {
       merged[key] = mergeSettings(
         //@ts-expect-error
@@ -62,6 +66,10 @@ const settingsSlice = createSlice({
     ) {
       state.globalShortcuts[action.payload.action] =
         action.payload.keys;
+    },
+
+    setFocusPrefs(state, action: PayloadAction<Partial<FocusPrefs>>) {
+      state.focus = { ...state.focus, ...action.payload };
     },
 
     resetGlobalShortcuts(state) {
@@ -179,6 +187,7 @@ export const {
   restoreDefaultSettings,
   resetGlobalShortcuts,
   setGlobalShortcut,
+  setFocusPrefs,
   setAlwaysOnTop,
   setAutoStartWorkTime,
   setCloseToTray,

@@ -12,6 +12,8 @@ import { CounterContext, CounterProvider } from "contexts";
 import { useAppDispatch, useAppSelector } from "hooks/storeHooks";
 import {
   addTaskCard,
+  insertTaskCardsAfter,
+  setFocusPrefs,
   setAutoStartWorkTime,
   setEnableStrictMode,
   setTaskCardDone,
@@ -21,6 +23,9 @@ import {
 import { TimerStatus } from "store/timer/types";
 import { engine, hasEngine } from "timer/engineClient";
 import { statsApi } from "stats/api";
+import { ratings, useFocusSession } from "focus/session";
+import { coach } from "focus/coach";
+import type { Soundscape } from "store/settings/types";
 import { buildReport, formatMinutes, startOfDay } from "stats/report";
 import { padNum } from "utils";
 import logo from "assets/logos/logo-dark.png";
@@ -65,6 +70,7 @@ export default function PopoverApp() {
       <div className="pl-panel" ref={panelRef}>
         <Header />
         <TimerSection />
+        <FocusSession />
         <TasksSection />
         <TodaySection />
         <QuickSettings />
@@ -258,6 +264,9 @@ function TasksSection() {
   const dispatch = useAppDispatch();
   const [text, setText] = useState("");
 
+  const [splitting, setSplitting] = useState(false);
+  const [coachError, setCoachError] = useState<string | null>(null);
+
   const list = tasks.find((l) => l.priority);
   const open = list?.cards.filter((c) => !c.done) ?? [];
   const [current, ...next] = open;
@@ -310,6 +319,30 @@ function TasksSection() {
                 />
                 <span className="pl-task-text">{current.text}</span>
               </label>
+              <button
+                className="pl-link pl-small"
+                disabled={splitting}
+                onClick={() => {
+                  setSplitting(true);
+                  setCoachError(null);
+                  coach
+                    .steps(current.text)
+                    .then((steps) =>
+                      dispatch(
+                        insertTaskCardsAfter({
+                          listId: list._id,
+                          afterCardId: current._id,
+                          texts: steps,
+                        })
+                      )
+                    )
+                    .catch((e) => setCoachError(String(e)))
+                    .finally(() => setSplitting(false));
+                }}
+                title="Let the on-device AI split this into pomodoro-sized steps"
+              >
+                {splitting ? "Thinking…" : "✨ Steps"}
+              </button>
               {next.length > 0 && (
                 <button
                   className="pl-link pl-small"
@@ -324,6 +357,9 @@ function TasksSection() {
             <p className="pl-muted">All tasks in this list are done.</p>
           )}
 
+          {coachError && (
+            <p className="pl-muted pl-small">{coachError}</p>
+          )}
           {next.slice(0, 4).map((card) => (
             <label className="pl-task pl-next" key={card._id}>
               <input
@@ -357,6 +393,85 @@ function TasksSection() {
           </form>
         </>
       )}
+    </section>
+  );
+}
+
+/** What this pomodoro is for, and how the last one went. */
+function FocusSession() {
+  const prefs = useAppSelector((s) => s.settings.focus);
+  const { intention, isFocus, setIntention, toRate, rate, dismiss } =
+    useFocusSession(prefs.askRating);
+  const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState(false);
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    setIntention(draft);
+    setEditing(false);
+  };
+
+  const showIntention = prefs.askIntention && isFocus;
+  if (!toRate && !showIntention) return null;
+
+  return (
+    <section className="pl-focus">
+      {toRate && (
+        <div className="pl-card pl-rate">
+          <div className="pl-row-between">
+            <span className="pl-small">
+              How did{" "}
+              {toRate.intention
+                ? `“${toRate.intention}”`
+                : "that pomodoro"}{" "}
+              go?
+            </span>
+            <button
+              className="pl-link pl-small"
+              onClick={dismiss}
+              title="Skip"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="pl-rate-buttons">
+            {ratings.map((r) => (
+              <button
+                key={r.value}
+                onClick={() => rate(toRate.id, r.value)}
+                title={r.label}
+              >
+                <span aria-hidden>{r.emoji}</span>
+                <span className="pl-small">{r.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {showIntention &&
+        (intention && !editing ? (
+          <button
+            className="pl-intention"
+            onClick={() => {
+              setDraft(intention);
+              setEditing(true);
+            }}
+            title="Change what this pomodoro is for"
+          >
+            🎯 {intention}
+          </button>
+        ) : (
+          <form className="pl-add" onSubmit={save}>
+            <input
+              type="text"
+              placeholder="What's this pomodoro for?"
+              value={draft}
+              maxLength={200}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={() => editing && setEditing(false)}
+            />
+          </form>
+        ))}
     </section>
   );
 }
@@ -439,8 +554,33 @@ function QuickSettings() {
   const settings = useAppSelector((s) => s.settings);
   const dispatch = useAppDispatch();
 
+  const sounds: { value: Soundscape; label: string }[] = [
+    { value: "off", label: "Off" },
+    { value: "rain", label: "Rain" },
+    { value: "brown", label: "Brown" },
+    { value: "pink", label: "Pink" },
+  ];
+
   return (
     <section className="pl-section">
+      <div className="pl-row-between pl-small">
+        <span>Sound during focus</span>
+        <div className="pl-extend">
+          {sounds.map((s) => (
+            <button
+              key={s.value}
+              className={`pl-chip${
+                settings.focus.soundscape === s.value ? " on" : ""
+              }`}
+              onClick={() =>
+                dispatch(setFocusPrefs({ soundscape: s.value }))
+              }
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
       <Toggle
         label="Start focus automatically after a break"
         checked={settings.autoStartWorkTime}

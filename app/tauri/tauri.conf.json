@@ -42,7 +42,7 @@
     "publisher": "Pomodoro-lovers",
     "shortDescription": "Pomodoro timer for the Mac",
     "longDescription": "",
-    "externalBin": [],
+    "externalBin": ["binaries/pl-coach"],
     "licenseFile": "../../LICENSE",
     "icon": [
       "icons/32x32.png",

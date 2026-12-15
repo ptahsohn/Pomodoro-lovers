@@ -79,3 +79,46 @@ describe("tasks reducer", () => {
     expect(s.past.length).toBeLessThanOrEqual(50);
   });
 });
+
+describe("insertTaskCardsAfter", () => {
+  it("puts the steps right after the card, in order", () => {
+    const {
+      default: reducer,
+      insertTaskCardsAfter,
+    } = require("store/tasks");
+    const start = {
+      past: [],
+      present: [
+        {
+          _id: "l",
+          title: "WORK",
+          priority: true,
+          cards: [
+            {
+              _id: "a",
+              text: "Big task",
+              description: "",
+              done: false,
+            },
+            { _id: "b", text: "Other", description: "", done: false },
+          ],
+        },
+      ],
+      future: [],
+    };
+    const next = reducer(
+      start,
+      insertTaskCardsAfter({
+        listId: "l",
+        afterCardId: "a",
+        texts: ["outline it", " ", "draft it"],
+      })
+    );
+    expect(next.present[0].cards.map((c: any) => c.text)).toEqual([
+      "Big task",
+      "Outline it",
+      "Draft it",
+      "Other",
+    ]);
+  });
+});
