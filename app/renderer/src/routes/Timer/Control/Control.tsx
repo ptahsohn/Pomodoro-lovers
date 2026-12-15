@@ -10,7 +10,9 @@ import {
   StyledStrictIndicator,
   StyledStrictSnackbar,
   StyledControlSpacer,
+  StyledVolumeButton,
 } from "styles";
+import { TimerStatus } from "store/timer/types";
 import CompactModeButton from "./CompactModeButton";
 import PlayButton from "./PlayButton";
 import ResetButton from "./ResetButton";
@@ -81,6 +83,19 @@ const Control: React.FC<Props> = ({ resetTimerAction }) => {
     if (hasEngine()) engine.skip().catch(console.error);
   }, [timer.playing, settings.enableStrictMode, activateWarning]);
 
+  // Strict mode keeps breaks as they are; focus can always be extended.
+  const canExtend =
+    !settings.enableStrictMode ||
+    timer.timerType === TimerStatus.STAY_FOCUS;
+
+  const onExtendCallback = useCallback(() => {
+    if (!canExtend) {
+      activateWarning();
+      return;
+    }
+    if (hasEngine()) engine.extend(5).catch(console.error);
+  }, [canExtend, activateWarning]);
+
   const onResetSessionCallback = useCallback(() => {
     if (hasEngine()) engine.resetRounds().catch(console.error);
   }, []);
@@ -136,6 +151,14 @@ const Control: React.FC<Props> = ({ resetTimerAction }) => {
         <ResetButton onClick={onResetCallback} />
         <PlayButton playing={timer.playing} onClick={onPlayCallback} />
         <SkipButton onClick={onSkipAction} />
+        <StyledVolumeButton
+          onClick={onExtendCallback}
+          title="Add 5 minutes to this phase"
+          aria-label="Add 5 minutes"
+          style={{ fontSize: "1.2rem", fontWeight: 600 }}
+        >
+          +5
+        </StyledVolumeButton>
         <VolumeButton
           soundOn={settings.notificationSoundOn}
           onClick={onNotifacationSoundCallback}

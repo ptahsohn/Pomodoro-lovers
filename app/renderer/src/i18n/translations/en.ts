@@ -4,6 +4,7 @@ export const en = {
     config: "Config",
     timer: "Timer",
     settings: "Settings",
+    stats: "Stats",
   },
   config: {
     title: "Rules",

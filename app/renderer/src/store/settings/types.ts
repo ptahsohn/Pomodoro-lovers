@@ -18,7 +18,19 @@ export type SettingTypes = {
   notificationType: NotificationTypes;
   openAtLogin: boolean;
   language: LanguageOption;
+  /** System-wide shortcuts, as "Alt+Shift+S"; "" means off. */
+  globalShortcuts: GlobalShortcuts;
 };
+
+export type GlobalShortcutAction =
+  | "showApp"
+  | "hideApp"
+  | "openPanel"
+  | "toggleTimer"
+  | "skipPhase"
+  | "extendTimer";
+
+export type GlobalShortcuts = Record<GlobalShortcutAction, string>;
 
 export type LanguageCode = "en" | "es" | "zh" | "ja";
 

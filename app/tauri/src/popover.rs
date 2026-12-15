@@ -15,7 +15,8 @@ pub const LABEL: &str = "popover";
 pub const MAIN_LABEL: &str = "main";
 
 const WIDTH: f64 = 340.0;
-const HEIGHT: f64 = 560.0;
+/// The tallest the panel gets; it shrinks to fit its content.
+const HEIGHT: f64 = 640.0;
 /// Gap between the menu bar and the top of the panel, in logical pixels.
 const GAP: f64 = 6.0;
 
@@ -112,8 +113,33 @@ pub fn hide<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Puts the app in the Dock (with its menus) while the main window is up, and
+/// takes it out while the app lives only in the menu bar.
+pub fn set_in_dock<R: Runtime>(app: &AppHandle<R>, in_dock: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let policy = if in_dock {
+            tauri::ActivationPolicy::Regular
+        } else {
+            tauri::ActivationPolicy::Accessory
+        };
+        let _ = app.set_activation_policy(policy);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, in_dock);
+}
+
+/// Hides the main window and the Dock icon: the app carries on in the menu bar.
+pub fn hide_main<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window(MAIN_LABEL) {
+        let _ = window.hide();
+    }
+    set_in_dock(app, false);
+}
+
 pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     hide(app);
+    set_in_dock(app, true);
     if let Some(window) = app.get_webview_window(MAIN_LABEL) {
         let _ = window.unminimize();
         let _ = window.show();
@@ -129,6 +155,15 @@ pub fn open_main_window<R: Runtime>(route: Option<String>, app: AppHandle<R>) {
     if let (Some(route), Some(window)) = (route, app.get_webview_window(MAIN_LABEL)) {
         let route = serde_json::to_string(&route).unwrap_or_else(|_| "\"/\"".into());
         let _ = window.eval(&format!("window.location.hash = {route};"));
+    }
+}
+
+/// The panel page reports its content height so the window fits it.
+#[tauri::command]
+pub fn resize_popover<R: Runtime>(height: f64, app: AppHandle<R>) {
+    if let Some(window) = app.get_webview_window(LABEL) {
+        let height = height.clamp(200.0, HEIGHT);
+        let _ = window.set_size(LogicalSize::new(WIDTH, height.ceil()));
     }
 }
 

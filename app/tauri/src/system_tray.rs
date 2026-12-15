@@ -11,7 +11,7 @@ use crate::popover;
 use base64::engine::general_purpose;
 use base64::Engine;
 
-const TRAY_ID: &str = "main";
+pub const TRAY_ID: &str = "main";
 
 #[tauri::command]
 pub fn tray_icon_update<R: Runtime>(data_url: String, window: tauri::Window<R>) {

@@ -50,6 +50,18 @@ pub fn run() {
         .setup(|app| {
             timer::setup(app.handle());
 
+            // The window's own close button sends the app to the menu bar
+            // instead of leaving it running with no window and a Dock icon.
+            if let Some(main) = app.get_webview_window(popover::MAIN_LABEL) {
+                let handle = app.handle().clone();
+                main.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        popover::hide_main(&handle);
+                    }
+                });
+            }
+
             #[cfg(desktop)]
             {
                 app.setup_global_shortcuts();

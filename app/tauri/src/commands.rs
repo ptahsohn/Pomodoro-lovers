@@ -3,13 +3,15 @@
 
 use std::sync::Mutex;
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-use tauri::{Builder, LogicalSize, Runtime, Wry};
+use tauri::{Builder, LogicalSize, Manager, Runtime, Wry};
 
 #[non_exhaustive]
 struct WindowSize;
 
 use crate::system_tray;
 use crate::popover;
+#[cfg(desktop)]
+use crate::global_shortcuts;
 use crate::timer;
 #[cfg(desktop)]
 use crate::updater;
@@ -37,7 +39,7 @@ static IS_COMPACT: Mutex<bool> = Mutex::new(false);
 fn minimize_window<R: Runtime>(minimize_to_tray: bool, window: tauri::Window<R>) {
     println!("Minimize! {}", minimize_to_tray.to_string().as_str());
     if minimize_to_tray {
-        window.hide().unwrap();
+        popover::hide_main(window.app_handle());
     } else {
         window.minimize().unwrap();
     }
@@ -47,9 +49,9 @@ fn minimize_window<R: Runtime>(minimize_to_tray: bool, window: tauri::Window<R>)
 fn close_window<R: Runtime>(close_to_tray: bool, window: tauri::Window<R>) {
     println!("set_close! {}", close_to_tray);
     if close_to_tray {
-        window.hide().unwrap();
+        popover::hide_main(window.app_handle());
     } else {
-        window.close().unwrap();
+        window.app_handle().exit(0);
     }
 }
 
@@ -254,7 +256,14 @@ impl PomatezCommands for Builder<Wry> {
             timer::timer_reset,
             timer::timer_reset_rounds,
             timer::timer_set_config,
+            timer::timer_extend,
             timer::sessions_since,
+            timer::tasks_record_done,
+            timer::tasks_record_undone,
+            timer::tasks_delete_done,
+            timer::tasks_done_since,
+            global_shortcuts::set_global_shortcuts,
+            popover::resize_popover,
             popover::open_main_window,
             popover::hide_popover,
             popover::quit_app
@@ -279,7 +288,13 @@ impl PomatezCommands for Builder<Wry> {
             timer::timer_reset,
             timer::timer_reset_rounds,
             timer::timer_set_config,
+            timer::timer_extend,
             timer::sessions_since,
+            timer::tasks_record_done,
+            timer::tasks_record_undone,
+            timer::tasks_delete_done,
+            timer::tasks_done_since,
+            popover::resize_popover,
             popover::open_main_window,
             popover::hide_popover,
             popover::quit_app

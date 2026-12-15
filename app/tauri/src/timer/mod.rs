@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
-use crate::db::{Db, StoredSession};
+use crate::db::{CompletedTask, Db, NewCompletedTask, StoredSession};
 use engine::{Engine, SessionRecord, Snapshot, TimerConfig};
 
 pub const STATE_EVENT: &str = "timer://state";
@@ -60,8 +60,14 @@ impl TimerService {
         }
     }
 
+    fn with_db<T>(&self, f: impl FnOnce(&Db) -> rusqlite::Result<T>) -> Result<T, String> {
+        let db = self.db.as_ref().ok_or("The database is not available")?;
+        let db = db.lock().map_err(|e| e.to_string())?;
+        f(&db).map_err(|e| e.to_string())
+    }
+
     /// Runs `f` on the engine, saves any record it returns and sends the new state.
-    fn apply<R: Runtime>(
+    pub(crate) fn apply<R: Runtime>(
         &self,
         app: &AppHandle<R>,
         f: impl FnOnce(&mut Engine, i64) -> Option<SessionRecord>,
@@ -200,14 +206,51 @@ pub fn timer_set_config<R: Runtime>(
     })
 }
 
+/// Adds minutes to the current phase. Refused past the extension limit.
+#[tauri::command]
+pub fn timer_extend<R: Runtime>(
+    minutes: u32,
+    app: AppHandle<R>,
+    timer: State<'_, SharedTimer>,
+) -> Snapshot {
+    timer.apply(&app, |e, now| {
+        e.extend(minutes, now);
+        None
+    })
+}
+
 #[tauri::command]
 pub fn sessions_since(
     since_ms: i64,
     timer: State<'_, SharedTimer>,
 ) -> Result<Vec<StoredSession>, String> {
-    let db = timer.db.as_ref().ok_or("The database is not available")?;
-    let db = db.lock().map_err(|e| e.to_string())?;
-    db.sessions_since(since_ms).map_err(|e| e.to_string())
+    timer.with_db(|db| db.sessions_since(since_ms))
+}
+
+#[tauri::command]
+pub fn tasks_record_done(
+    task: NewCompletedTask,
+    timer: State<'_, SharedTimer>,
+) -> Result<i64, String> {
+    timer.with_db(|db| db.insert_completed_task(&task, now_ms()))
+}
+
+#[tauri::command]
+pub fn tasks_record_undone(card_id: String, timer: State<'_, SharedTimer>) -> Result<(), String> {
+    timer.with_db(|db| db.undo_completed_task(&card_id).map(|_| ()))
+}
+
+#[tauri::command]
+pub fn tasks_delete_done(id: i64, timer: State<'_, SharedTimer>) -> Result<(), String> {
+    timer.with_db(|db| db.delete_completed_task(id).map(|_| ()))
+}
+
+#[tauri::command]
+pub fn tasks_done_since(
+    since_ms: i64,
+    timer: State<'_, SharedTimer>,
+) -> Result<Vec<CompletedTask>, String> {
+    timer.with_db(|db| db.completed_tasks_since(since_ms))
 }
 
 #[cfg(target_os = "macos")]

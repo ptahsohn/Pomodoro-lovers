@@ -15,6 +15,7 @@ import updateReducer from "./update";
 import type { ConfigTypes } from "./config/types";
 import type { SettingTypes } from "./settings/types";
 import type { TaskList } from "./tasks/types";
+import { createTaskHistoryMiddleware } from "./taskHistory";
 
 /** The part of the state that is saved and shared between windows. */
 export type PersistedState = {
@@ -54,7 +55,20 @@ export const rootReducer = (
   return combined(state, action);
 };
 
-const store = configureStore({ reducer: rootReducer });
+const store = configureStore({
+  reducer: rootReducer,
+  middleware: (getDefault) =>
+    getDefault().concat(
+      // Another window's state arriving is not a change made here; that
+      // window has already saved its own completed tasks.
+      createTaskHistoryMiddleware(
+        () =>
+          typeof window !== "undefined" && Boolean(window.__TAURI__),
+        undefined,
+        (action) => hydrateState.match(action as AnyAction)
+      )
+    ),
+});
 
 export type AppStateTypes = ReturnType<typeof store.getState>;
 export type AppDispatchTypes = typeof store.dispatch;

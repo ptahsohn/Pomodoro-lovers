@@ -1,5 +1,19 @@
-import { NotificationTypes, SettingTypes } from "./types";
+import {
+  GlobalShortcuts,
+  NotificationTypes,
+  SettingTypes,
+} from "./types";
 import { detectOS, isPreferredDark } from "utils";
+
+export const defaultGlobalShortcuts: Readonly<GlobalShortcuts> =
+  Object.freeze({
+    showApp: "Alt+Shift+S",
+    hideApp: "Alt+Shift+H",
+    openPanel: "Alt+Shift+P",
+    toggleTimer: "Alt+Shift+Space",
+    skipPhase: "",
+    extendTimer: "Alt+Shift+E",
+  });
 
 export const defaultSettings: Readonly<SettingTypes> = Object.freeze({
   alwaysOnTop: false,
@@ -19,4 +33,5 @@ export const defaultSettings: Readonly<SettingTypes> = Object.freeze({
   useNativeTitlebar: detectOS() === "Windows" ? false : true,
   openAtLogin: false,
   language: "auto",
+  globalShortcuts: defaultGlobalShortcuts,
 });

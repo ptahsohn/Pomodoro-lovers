@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -19,6 +20,8 @@ import {
 } from "store";
 import { TimerStatus } from "store/timer/types";
 import { engine, hasEngine } from "timer/engineClient";
+import { statsApi } from "stats/api";
+import { buildReport, formatMinutes, startOfDay } from "stats/report";
 import { padNum } from "utils";
 import logo from "assets/logos/logo-dark.png";
 import "./popover.css";
@@ -39,17 +42,53 @@ export default function PopoverApp() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // The window takes the height of what the panel shows.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el || !hasEngine() || typeof ResizeObserver === "undefined")
+      return;
+    let last = 0;
+    const observer = new ResizeObserver(() => {
+      const height = Math.ceil(el.getBoundingClientRect().height);
+      if (height !== last) {
+        last = height;
+        invoke("resize_popover", { height }).catch(console.error);
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <CounterProvider mirror>
-      <div className="pl-panel">
+      <div className="pl-panel" ref={panelRef}>
         <Header />
         <TimerSection />
         <TasksSection />
+        <TodaySection />
         <QuickSettings />
         <Footer />
       </div>
     </CounterProvider>
   );
+}
+
+/** Minutes added to the current phase, from the engine's state events. */
+function useExtendedMs() {
+  const [extendedMs, setExtendedMs] = useState(0);
+  useEffect(() => {
+    if (!hasEngine()) return;
+    engine
+      .getState()
+      .then((s) => setExtendedMs(s.extendedMs))
+      .catch(console.error);
+    const unlisten = engine.onState((s) => setExtendedMs(s.extendedMs));
+    return () => {
+      unlisten.then((u) => u());
+    };
+  }, []);
+  return extendedMs;
 }
 
 const phaseKey: Record<TimerStatus, string> = {
@@ -115,6 +154,11 @@ function TimerSection() {
   const dispatch = useAppDispatch();
 
   const locked = strict && timer.playing;
+  const extendedMs = useExtendedMs();
+  const extendedMin = Math.round(extendedMs / 60000);
+  // Strict mode keeps breaks as they are; focus can always be extended.
+  const canExtend =
+    !strict || timer.timerType === TimerStatus.STAY_FOCUS;
   const progress = duration > 0 ? 1 - count / duration : 0;
 
   const run = useCallback((action: () => Promise<unknown>) => {
@@ -167,10 +211,15 @@ function TimerSection() {
           <SVG name={soundOn ? "volume-on" : "volume-mute"} />
         </button>
       </div>
+      {locked && (
+        <div className="pl-small">
+          Strict mode is on: the timer can't be paused or skipped now.
+        </div>
+      )}
       <div className="pl-row-between pl-small">
         {locked ? (
           <span>
-            Strict mode is on: the timer can't be changed now.
+            {extendedMin > 0 ? `+${extendedMin} min added` : ""}
           </span>
         ) : (
           <button
@@ -181,6 +230,24 @@ function TimerSection() {
             Reset rounds
           </button>
         )}
+        <div className="pl-extend">
+          {!locked && extendedMin > 0 && (
+            <span className="pl-muted">+{extendedMin} min</span>
+          )}
+          {[1, 5, 10].map((m) => (
+            <button
+              key={m}
+              className="pl-chip"
+              disabled={!canExtend}
+              onClick={() => run(() => engine.extend(m))}
+              title={`Add ${m} minute${
+                m === 1 ? "" : "s"
+              } to this phase`}
+            >
+              +{m}
+            </button>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -290,6 +357,62 @@ function TasksSection() {
           </form>
         </>
       )}
+    </section>
+  );
+}
+
+/** Today's numbers, for a sense of what got done. */
+function TodaySection() {
+  const timer = useAppSelector((s) => s.timer);
+  const tasks = useAppSelector((s) => s.tasks.present);
+  const [text, setText] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    if (!hasEngine()) return;
+    const since = startOfDay(Date.now(), 1);
+    Promise.all([
+      statsApi.sessionsSince(since),
+      statsApi.tasksDoneSince(since),
+    ])
+      .then(([sessions, done]) => {
+        const { today } = buildReport(sessions, done, Date.now());
+        setText(
+          `${formatMinutes(today.focusMinutes)} focus · ${
+            today.pomodoros
+          } ` +
+            `pomodoro${today.pomodoros === 1 ? "" : "s"} · ${
+              today.tasksDone
+            } ` +
+            `task${today.tasksDone === 1 ? "" : "s"} done`
+        );
+      })
+      .catch(console.error);
+  }, []);
+
+  // Refresh when the panel opens, a phase changes, or tasks change.
+  useEffect(() => {
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [load]);
+  useEffect(() => {
+    const t = setTimeout(load, 400);
+    return () => clearTimeout(t);
+  }, [timer.timerType, timer.round, tasks, load]);
+
+  if (text === null) return null;
+  return (
+    <section className="pl-section">
+      <div className="pl-today">
+        <h2 className="pl-heading">Today</h2>
+        <button
+          className="pl-link pl-small"
+          onClick={() => openMain("/stats")}
+        >
+          Stats…
+        </button>
+      </div>
+      <div className="pl-muted pl-today-numbers">{text}</div>
     </section>
   );
 }

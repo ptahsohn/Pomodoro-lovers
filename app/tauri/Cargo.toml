@@ -27,7 +27,6 @@ url = "2"
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 reqwest = { version = "0.12", features = ["json"] }
 tauri-plugin-autostart = "2"
-lazy_static = "1"
 base64 = "0.22"
 tauri-plugin-notification = "2"
 tauri-plugin-shell = "2"

@@ -4,6 +4,7 @@ export const es = {
     config: "Configuración",
     timer: "Temporizador",
     settings: "Ajustes",
+    stats: "Estadísticas",
   },
   config: {
     title: "Reglas",

@@ -25,6 +25,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-shell";
 import { setUpdateBody, setUpdateVersion } from "../../store/update";
 import { useTrayIconUpdates } from "hooks/useTrayIconUpdates";
+import { applyGlobalShortcuts } from "shortcuts/sync";
 
 export const TauriInvokeConnector = {
   send: (event: string, ...payload: any) => {
@@ -38,6 +39,11 @@ export const TauriConnectorProvider: React.FC = ({ children }) => {
   const dispatch = useAppDispatch();
 
   const settings = useAppSelector((state) => state.settings);
+
+  // System-wide shortcuts follow Settings.
+  useEffect(() => {
+    applyGlobalShortcuts(settings.globalShortcuts);
+  }, [settings.globalShortcuts]);
 
   // Prevent webpage behavior (naitive apps shouldn't refresh with F5 or Ctrl+R)
   useEffect(() => {

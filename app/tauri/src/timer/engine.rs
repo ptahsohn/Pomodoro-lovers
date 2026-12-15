@@ -108,6 +108,8 @@ pub struct SessionRecord {
     pub planned_secs: i64,
     /// Time the timer actually ran during this phase, pauses excluded, in seconds.
     pub actual_secs: i64,
+    /// Minutes added with the time extender, in seconds. Included in `planned_secs`.
+    pub extended_secs: i64,
     pub outcome: Outcome,
 }
 
@@ -125,6 +127,8 @@ pub struct Snapshot {
     pub remaining_ms: i64,
     /// When the phase will end if left running, in ms since the epoch.
     pub ends_at_ms: Option<i64>,
+    /// Time added to this phase with the time extender, in ms.
+    pub extended_ms: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -144,6 +148,9 @@ pub struct TickResult {
 
 const MINUTE_MS: i64 = 60_000;
 
+/// The most a single phase can be extended by, in minutes.
+pub const MAX_EXTEND_MINUTES: i64 = 120;
+
 #[derive(Debug, Clone)]
 pub struct Engine {
     config: TimerConfig,
@@ -162,6 +169,8 @@ pub struct Engine {
     run_started_at_ms: Option<i64>,
     /// The "HH:MM" of the last special break started, so it fires once.
     last_special_trigger: Option<String>,
+    /// Time added to the current phase with `extend`.
+    extended_ms: i64,
 }
 
 impl Engine {
@@ -178,6 +187,7 @@ impl Engine {
             banked_run_ms: 0,
             run_started_at_ms: None,
             last_special_trigger: None,
+            extended_ms: 0,
         }
     }
 
@@ -205,6 +215,7 @@ impl Engine {
             duration_ms: self.duration_ms,
             remaining_ms: self.remaining_ms(now_ms),
             ends_at_ms: self.ends_at_ms,
+            extended_ms: self.extended_ms,
         }
     }
 
@@ -234,11 +245,27 @@ impl Engine {
         }
     }
 
+    /// Add `minutes` to the current phase, running or paused. Returns false (and
+    /// changes nothing) for zero minutes or past [`MAX_EXTEND_MINUTES`].
+    pub fn extend(&mut self, minutes: u32, _now_ms: i64) -> bool {
+        let add = minutes as i64 * MINUTE_MS;
+        if add <= 0 || self.extended_ms + add > MAX_EXTEND_MINUTES * MINUTE_MS {
+            return false;
+        }
+        self.extended_ms += add;
+        self.duration_ms += add;
+        match self.ends_at_ms.as_mut() {
+            Some(ends) => *ends += add,
+            None => self.remaining_ms += add,
+        }
+        true
+    }
+
     /// Restart the current phase from its full length; keeps playing if it was.
     pub fn reset(&mut self, now_ms: i64) -> Option<SessionRecord> {
         let record = self.close_phase(now_ms, Outcome::Reset);
         let was_playing = self.is_playing();
-        let duration = self.duration_ms;
+        let duration = self.duration_ms - self.extended_ms;
         self.enter_phase(self.phase, duration, was_playing, now_ms);
         record
     }
@@ -367,6 +394,7 @@ impl Engine {
         self.phase_started_at_ms = None;
         self.banked_run_ms = 0;
         self.run_started_at_ms = None;
+        self.extended_ms = 0;
         if playing {
             self.play(now_ms);
         }
@@ -393,6 +421,7 @@ impl Engine {
             ended_at_ms,
             planned_secs: self.duration_ms / 1000,
             actual_secs: run_ms / 1000,
+            extended_secs: self.extended_ms / 1000,
             outcome,
         })
     }
@@ -417,6 +446,52 @@ mod tests {
 
     fn min(m: i64) -> i64 {
         m * MINUTE_MS
+    }
+
+    #[test]
+    fn extend_adds_time_to_a_running_phase() {
+        let mut e = Engine::new(config());
+        e.play(T0);
+        assert!(e.extend(5, T0 + min(24)));
+        assert_eq!(e.remaining_ms(T0 + min(24)), min(6));
+        assert_eq!(e.snapshot(T0).duration_ms, min(30));
+        assert_eq!(e.snapshot(T0).extended_ms, min(5));
+        // Not over at the original end.
+        assert!(e.tick(T0 + min(25), "09:00").records.is_empty());
+        let done = e.tick(T0 + min(30), "09:00");
+        let record = &done.records[0];
+        assert_eq!(record.outcome, Outcome::Completed);
+        assert_eq!(record.planned_secs, 30 * 60);
+        assert_eq!(record.extended_secs, 5 * 60);
+        // The next phase starts unextended.
+        assert_eq!(e.snapshot(T0 + min(30)).extended_ms, 0);
+    }
+
+    #[test]
+    fn extend_works_while_paused() {
+        let mut e = Engine::new(config());
+        e.play(T0);
+        e.pause(T0 + min(20));
+        assert!(e.extend(10, T0 + min(21)));
+        assert_eq!(e.remaining_ms(T0 + min(40)), min(15));
+    }
+
+    #[test]
+    fn extend_is_capped() {
+        let mut e = Engine::new(config());
+        assert!(e.extend(MAX_EXTEND_MINUTES as u32, T0));
+        assert!(!e.extend(1, T0));
+        assert!(!e.extend(0, T0));
+    }
+
+    #[test]
+    fn reset_drops_the_extension() {
+        let mut e = Engine::new(config());
+        e.play(T0);
+        e.extend(5, T0 + min(1));
+        e.reset(T0 + min(2));
+        assert_eq!(e.snapshot(T0 + min(2)).duration_ms, min(25));
+        assert_eq!(e.snapshot(T0 + min(2)).extended_ms, 0);
     }
 
     #[test]

@@ -1,7 +1,15 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { getFromStorage } from "utils";
-import { SettingTypes, SettingsPayload } from "./types";
-import { defaultSettings } from "./defaultSettings";
+import type { PayloadAction } from "@reduxjs/toolkit";
+import {
+  GlobalShortcutAction,
+  SettingTypes,
+  SettingsPayload,
+} from "./types";
+import {
+  defaultGlobalShortcuts,
+  defaultSettings,
+} from "./defaultSettings";
 
 export type { SettingTypes };
 
@@ -39,14 +47,27 @@ const settings = mergeSettings(
   getFromStorage("state") && getFromStorage("state").settings
 );
 
-console.log("settings", settings);
-
 const initialState: SettingTypes = settings;
 
 const settingsSlice = createSlice({
   name: "settings",
   initialState,
   reducers: {
+    setGlobalShortcut(
+      state,
+      action: PayloadAction<{
+        action: GlobalShortcutAction;
+        keys: string;
+      }>
+    ) {
+      state.globalShortcuts[action.payload.action] =
+        action.payload.keys;
+    },
+
+    resetGlobalShortcuts(state) {
+      state.globalShortcuts = { ...defaultGlobalShortcuts };
+    },
+
     setIgnoreUpdate(state, action: SettingsPayload<"ignoreUpdate">) {
       state.ignoreUpdate = action.payload;
     },
@@ -156,6 +177,8 @@ const settingsSlice = createSlice({
 
 export const {
   restoreDefaultSettings,
+  resetGlobalShortcuts,
+  setGlobalShortcut,
   setAlwaysOnTop,
   setAutoStartWorkTime,
   setCloseToTray,

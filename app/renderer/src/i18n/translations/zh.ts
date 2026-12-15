@@ -4,6 +4,7 @@ export const zh = {
     config: "设置",
     timer: "计时器",
     settings: "偏好设置",
+    stats: "统计",
   },
   config: {
     title: "规则",

@@ -4,6 +4,7 @@ export const ja = {
     config: "設定",
     timer: "タイマー",
     settings: "設定",
+    stats: "統計",
   },
   config: {
     title: "ルール",

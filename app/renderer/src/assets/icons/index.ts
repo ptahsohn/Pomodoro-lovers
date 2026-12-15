@@ -16,6 +16,7 @@ export { ReactComponent as TaskSVG } from "./task.svg";
 export { ReactComponent as ConfigSVG } from "./config.svg";
 export { ReactComponent as TimerSVG } from "./timer.svg";
 export { ReactComponent as SettingsSVG } from "./settings.svg";
+export { ReactComponent as StatsSVG } from "./stats.svg";
 
 export { ReactComponent as ExternalSVG } from "./external.svg";
 

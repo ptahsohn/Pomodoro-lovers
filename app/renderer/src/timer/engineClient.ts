@@ -17,6 +17,8 @@ export type EngineSnapshot = {
   durationMs: number;
   remainingMs: number;
   endsAtMs: number | null;
+  /** Time added to this phase with the time extender. */
+  extendedMs: number;
 };
 
 export type EngineEvent =
@@ -87,6 +89,8 @@ export const engine = {
   skip: () => call("timer_skip"),
   reset: () => call("timer_reset"),
   resetRounds: () => call("timer_reset_rounds"),
+  /** Adds minutes to the current phase (at most 2 hours in all). */
+  extend: (minutes: number) => call("timer_extend", { minutes }),
   setConfig: (config: EngineConfig) =>
     call("timer_set_config", { config }),
 
