@@ -3,7 +3,13 @@ use tauri_plugin_autostart::MacosLauncher;
 
 #[macro_use]
 mod commands;
+mod coach;
+mod db;
+mod focus;
+mod popover;
 mod system_tray;
+mod tray_click;
+mod timer;
 
 #[cfg(desktop)]
 mod global_shortcuts;
@@ -44,6 +50,20 @@ pub fn run() {
     let app = builder
         .register_pomatez_commands()
         .setup(|app| {
+            timer::setup(app.handle());
+
+            // The window's own close button sends the app to the menu bar
+            // instead of leaving it running with no window and a Dock icon.
+            if let Some(main) = app.get_webview_window(popover::MAIN_LABEL) {
+                let handle = app.handle().clone();
+                main.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        popover::hide_main(&handle);
+                    }
+                });
+            }
+
             #[cfg(desktop)]
             {
                 app.setup_global_shortcuts();
@@ -56,6 +76,12 @@ pub fn run() {
 
     #[cfg(desktop)]
     app.run(|app_handle, e| {
+        // Clicking the Dock icon brings back the main window.
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen { .. } = e {
+            popover::show_main(app_handle);
+        }
+
         if let RunEvent::Ready = e {
             app_handle.register_global_shortcuts();
 
@@ -74,7 +100,7 @@ pub fn run() {
             #[cfg(debug_assertions)]
             window.open_devtools();
 
-            println!("Pomatez is ready");
+            println!("Pomodoro Lovers is ready");
         }
     });
 }

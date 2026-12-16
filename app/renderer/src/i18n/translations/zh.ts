@@ -4,6 +4,7 @@ export const zh = {
     config: "设置",
     timer: "计时器",
     settings: "偏好设置",
+    stats: "统计",
   },
   config: {
     title: "规则",
@@ -92,7 +93,6 @@ export const zh = {
     closeToTray: "关闭到托盘",
     voiceAssistance: "语音辅助",
     openAtLogin: "开机自启",
-    enableRichPresence: "启用 Rich Presence",
     notificationNone: "无",
     notificationNormal: "普通",
     notificationExtra: "增强",

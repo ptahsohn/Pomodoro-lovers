@@ -8,6 +8,7 @@ import FeatureSection from "./FeatureSection";
 import LanguageSection from "./LanguageSection";
 import HelpSection from "./HelpSection";
 import ShortcutSection from "./ShortcutSection";
+import FocusSection from "./FocusSection";
 import StickySection from "./StickySection";
 import SettingHeader from "./SettingHeader";
 import { useAppSelector } from "hooks/storeHooks";
@@ -38,6 +39,7 @@ export default function Settings() {
       )}
       <LanguageSection />
       <FeatureSection />
+      <FocusSection />
       <ShortcutSection />
       <HelpSection />
       <StickySection />

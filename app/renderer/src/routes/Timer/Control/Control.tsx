@@ -2,22 +2,17 @@ import WarningBell from "assets/audios/warning-bell.wav";
 import { SVG } from "components";
 import React, { useCallback, useEffect, useState } from "react";
 import { useAppDispatch, useAppSelector } from "hooks/storeHooks";
-import { TimerStatus } from "store/timer/types";
-import {
-  setEnableCompactMode,
-  setPlay,
-  setRound,
-  setTimerType,
-  skipTimer,
-  toggleNotificationSound,
-} from "store";
+import { setEnableCompactMode, toggleNotificationSound } from "store";
+import { engine, hasEngine } from "timer/engineClient";
 import {
   StyledControl,
   StyledControlMain,
   StyledStrictIndicator,
   StyledStrictSnackbar,
   StyledControlSpacer,
+  StyledVolumeButton,
 } from "styles";
+import { TimerStatus } from "store/timer/types";
 import CompactModeButton from "./CompactModeButton";
 import PlayButton from "./PlayButton";
 import ResetButton from "./ResetButton";
@@ -68,13 +63,8 @@ const Control: React.FC<Props> = ({ resetTimerAction }) => {
       activateWarning();
       return;
     }
-    dispatch(setPlay(!timer.playing));
-  }, [
-    dispatch,
-    activateWarning,
-    timer.playing,
-    settings.enableStrictMode,
-  ]);
+    if (hasEngine()) engine.toggle().catch(console.error);
+  }, [activateWarning, timer.playing, settings.enableStrictMode]);
 
   const onNotifacationSoundCallback = useCallback(() => {
     dispatch(toggleNotificationSound());
@@ -90,47 +80,25 @@ const Control: React.FC<Props> = ({ resetTimerAction }) => {
       return;
     }
 
-    switch (timer.timerType) {
-      case TimerStatus.STAY_FOCUS:
-        if (timer.round < config.sessionRounds) {
-          dispatch(skipTimer(TimerStatus.SHORT_BREAK));
-        } else {
-          dispatch(skipTimer(TimerStatus.LONG_BREAK));
-        }
-        if (!timer.playing) dispatch(setPlay(!timer.playing));
-        break;
+    if (hasEngine()) engine.skip().catch(console.error);
+  }, [timer.playing, settings.enableStrictMode, activateWarning]);
 
-      case TimerStatus.SHORT_BREAK:
-        dispatch(skipTimer(TimerStatus.STAY_FOCUS));
-        dispatch(setRound(timer.round + 1));
-        if (!timer.playing) dispatch(setPlay(!timer.playing));
-        break;
+  // Strict mode keeps breaks as they are; focus can always be extended.
+  const canExtend =
+    !settings.enableStrictMode ||
+    timer.timerType === TimerStatus.STAY_FOCUS;
 
-      case TimerStatus.LONG_BREAK:
-        dispatch(skipTimer(TimerStatus.STAY_FOCUS));
-        dispatch(setRound(1));
-        if (!timer.playing) dispatch(setPlay(!timer.playing));
-        break;
-
-      case TimerStatus.SPECIAL_BREAK:
-        dispatch(skipTimer(TimerStatus.STAY_FOCUS));
-        if (!timer.playing) dispatch(setPlay(!timer.playing));
-        break;
+  const onExtendCallback = useCallback(() => {
+    if (!canExtend) {
+      activateWarning();
+      return;
     }
-  }, [
-    dispatch,
-    timer.round,
-    timer.playing,
-    timer.timerType,
-    settings.enableStrictMode,
-    config.sessionRounds,
-    activateWarning,
-  ]);
+    if (hasEngine()) engine.extend(5).catch(console.error);
+  }, [canExtend, activateWarning]);
 
   const onResetSessionCallback = useCallback(() => {
-    dispatch(setTimerType(TimerStatus.STAY_FOCUS));
-    dispatch(setRound(1));
-  }, [dispatch]);
+    if (hasEngine()) engine.resetRounds().catch(console.error);
+  }, []);
 
   useEffect(() => {
     let timeout: NodeJS.Timeout;
@@ -183,6 +151,14 @@ const Control: React.FC<Props> = ({ resetTimerAction }) => {
         <ResetButton onClick={onResetCallback} />
         <PlayButton playing={timer.playing} onClick={onPlayCallback} />
         <SkipButton onClick={onSkipAction} />
+        <StyledVolumeButton
+          onClick={onExtendCallback}
+          title="Add 5 minutes to this phase"
+          aria-label="Add 5 minutes"
+          style={{ fontSize: "1.2rem", fontWeight: 600 }}
+        >
+          +5
+        </StyledVolumeButton>
         <VolumeButton
           soundOn={settings.notificationSoundOn}
           onClick={onNotifacationSoundCallback}

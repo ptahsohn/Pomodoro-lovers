@@ -1,7 +1,16 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { getFromStorage } from "utils";
-import { SettingTypes, SettingsPayload } from "./types";
-import { defaultSettings } from "./defaultSettings";
+import type { PayloadAction } from "@reduxjs/toolkit";
+import {
+  FocusPrefs,
+  GlobalShortcutAction,
+  SettingTypes,
+  SettingsPayload,
+} from "./types";
+import {
+  defaultGlobalShortcuts,
+  defaultSettings,
+} from "./defaultSettings";
 
 export type { SettingTypes };
 
@@ -18,7 +27,10 @@ function mergeSettings(
       //@ts-expect-error
       base[key] !== null &&
       //@ts-expect-error
-      !Array.isArray(base[key])
+      !Array.isArray(base[key]) &&
+      // An empty default (a map filled in by the user) is taken whole.
+      //@ts-expect-error
+      Object.keys(base[key]).length > 0
     ) {
       merged[key] = mergeSettings(
         //@ts-expect-error
@@ -39,14 +51,31 @@ const settings = mergeSettings(
   getFromStorage("state") && getFromStorage("state").settings
 );
 
-console.log("settings", settings);
-
 const initialState: SettingTypes = settings;
 
 const settingsSlice = createSlice({
   name: "settings",
   initialState,
   reducers: {
+    setGlobalShortcut(
+      state,
+      action: PayloadAction<{
+        action: GlobalShortcutAction;
+        keys: string;
+      }>
+    ) {
+      state.globalShortcuts[action.payload.action] =
+        action.payload.keys;
+    },
+
+    setFocusPrefs(state, action: PayloadAction<Partial<FocusPrefs>>) {
+      state.focus = { ...state.focus, ...action.payload };
+    },
+
+    resetGlobalShortcuts(state) {
+      state.globalShortcuts = { ...defaultGlobalShortcuts };
+    },
+
     setIgnoreUpdate(state, action: SettingsPayload<"ignoreUpdate">) {
       state.ignoreUpdate = action.payload;
     },
@@ -144,10 +173,6 @@ const settingsSlice = createSlice({
       state.openAtLogin = action.payload;
     },
 
-    setEnableRPC(state, action: SettingsPayload<"enableRPC">) {
-      state.enableRPC = action.payload;
-    },
-
     setLanguage(state, action: SettingsPayload<"language">) {
       state.language = action.payload;
     },
@@ -160,6 +185,9 @@ const settingsSlice = createSlice({
 
 export const {
   restoreDefaultSettings,
+  resetGlobalShortcuts,
+  setGlobalShortcut,
+  setFocusPrefs,
   setAlwaysOnTop,
   setAutoStartWorkTime,
   setCloseToTray,
@@ -174,7 +202,6 @@ export const {
   setMinimizeToTray,
   setNotificationType,
   setOpenAtLogin,
-  setEnableRPC,
   setLanguage,
   setUseNativeTitlebar,
   toggleNotificationSound,
